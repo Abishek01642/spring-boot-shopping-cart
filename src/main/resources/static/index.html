@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <title>Abishek Store</title>
+    <style>
+        body { margin: 0; padding: 30px; font-family: 'Segoe UI', sans-serif; text-align: center;
+            color: white; background: #1b1840; }
+        h1 { color: #00f5d4; }
+        #list { display: flex; flex-wrap: wrap; justify-content: center; gap: 15px; }
+        .card { width: 150px; padding: 18px; border-radius: 15px; background: #302b63; cursor: pointer; }
+        .card:hover { box-shadow: 0 0 20px #00f5d4; }
+        #box { max-width: 400px; margin: 30px auto; padding: 20px; border-radius: 15px; background: #302b63; }
+        .row { display: flex; justify-content: space-between; margin: 8px 0; cursor: pointer; }
+        #total { color: #00f5d4; }
+        button { margin: 5px; padding: 10px 16px; border: none; border-radius: 20px;
+            background: #00f5d4; font-weight: bold; cursor: pointer; }
+    </style>
+</head>
+<body>
+<h1>⚡ Abishek Store</h1>
+<p>Tap a product to add it to your cart</p>
+<div id="list"></div>
+<div id="box">
+    <h2>🛒 Cart</h2>
+    <div id="cart"></div>
+    <h2 id="total">Total: ₹0</h2>
+    <small>Tap a cart item to remove one</small><br>
+    <button onclick="clearCart()">🗑 Clear Cart</button>
+    <button onclick="surprise()">🎁 Surprise Me</button>
+    <button onclick="speakTotal()">🔊 Speak Total</button>
+    <button onclick="placeOrder()">✅ Place Order</button>
+</div>
+<script>
+    const samples = [['Juice',40],['Keyboard',799],['Mouse',399],['Headphones',999],['Charger',499],
+        ['USB Cable',149],['Pen Drive',449],['Power Bank',1199],['Speaker',1499],['Webcam',1299],
+        ['Notebook',60],['Pen',10],['Backpack',899],['Water Bottle',249],['Watch',1599],
+        ['T-Shirt',399],['Shoes',1299],['Lamp',549],['Mouse Pad',199],['Phone Stand',179]];
+    const cart = {};
+
+    async function start() {
+        let items = await (await fetch('/api/products')).json();
+        const have = items.map(p => p.name.toLowerCase());
+        for (const [name, price] of samples) {
+            if (!have.includes(name.toLowerCase())) {
+                await fetch('/api/products', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({ name, price })
+                });
+            }
+        }
+        items = await (await fetch('/api/products')).json();
+        items.forEach(p => {
+            const card = document.createElement('div');
+            card.className = 'card';
+            card.textContent = p.name + ' - ₹' + p.price;
+            card.onclick = () => {
+                if (!cart[p.id]) cart[p.id] = { name: p.name, price: p.price, qty: 0 };
+                cart[p.id].qty++;
+                showCart();
+            };
+            document.getElementById('list').appendChild(card);
+        });
+    }
+
+    function showCart() {
+        const box = document.getElementById('cart');
+        box.innerHTML = '';
+        let total = 0;
+        for (const id in cart) {
+            const c = cart[id];
+            total += c.price * c.qty;
+            const row = document.createElement('div');
+            row.className = 'row';
+            row.textContent = c.name + ' × ' + c.qty + ' = ₹' + c.price * c.qty;
+            row.onclick = () => {
+                c.qty--;
+                if (c.qty === 0) delete cart[id];
+                showCart();
+            };
+            box.appendChild(row);
+        }
+        document.getElementById('total').textContent = 'Total: ₹' + total;
+    }
+
+    function clearCart() {
+        for (const id in cart) delete cart[id];
+        showCart();
+    }
+
+    function surprise() {
+        const cards = document.querySelectorAll('.card');
+        if (cards.length) cards[Math.floor(Math.random() * cards.length)].click();
+    }
+
+    function speakTotal() {
+        const text = document.getElementById('total').textContent.replace('₹', '') + ' rupees';
+        speechSynthesis.speak(new SpeechSynthesisUtterance(text));
+    }
+
+    async function placeOrder() {
+        const data = {};
+        for (const id in cart) data[id] = cart[id].qty;
+        if (Object.keys(data).length === 0) return alert('Your cart is empty');
+
+        const res = await fetch('/api/orders', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify(data)
+        });
+        if (!res.ok) return alert('Order failed');
+
+        const order = await res.json();
+        alert('Order #' + order.id + ' placed. Total: ₹' + order.total);
+        clearCart();
+    }
+    start();
+</script>
+</body>
+</html>
